@@ -532,10 +532,16 @@ document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
       return showStatus(REJECT_MESSAGES[reason] ||
         '입력하신 내용으로는 접수되지 않았어요. 성함·연락처·주소를 확인해 주세요. 계속 안 되면 전화(010-2560-6099)로 주문해 주세요.');
     }
+    // 실제로 시트에 기록된 주문은 서버가 계산한 금액(total)을 돌려준다. 금액이 없으면 접수됐다고 볼 수 없으니
+    // 완료 창·입금 계좌를 띄우지 않는다(입금했는데 주문이 없는 일 방지). 입력한 내용은 그대로 둔다.
+    if(!(typeof res.total === 'number' && res.total > 0)){
+      label.textContent = '주문서 제출하기';
+      return showStatus('접수가 확인되지 않았어요. 입금하지 마시고 전화(010-2560-6099)로 문의해 주세요.');
+    }
     currentOrderId = newOrderId();
     label.textContent = '접수 완료!';
     // 입금 금액은 서버가 계산해 시트에 적은 값을 보여준다(화면 계산값과 다르면 서버 값이 맞다).
-    const payTotal = typeof res.total === 'number' && res.total > 0 ? res.total : order.total;
+    const payTotal = res.total;
     const payText = Number(payTotal).toLocaleString() + '원';
     document.getElementById('payAmount').textContent = payText;
     document.getElementById('paySlip').classList.remove('hidden');
