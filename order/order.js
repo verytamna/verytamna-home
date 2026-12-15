@@ -379,7 +379,12 @@ document.getElementById('btnNotify').addEventListener('click', async ()=>{
     if(d.result !== 'success'){
       return fail(d.message === 'limit' ? '신청이 잠시 몰렸어요. 잠시 후 다시 눌러주세요.'
         : d.message === 'bot' ? '확인이 만료됐어요. 한 번만 더 눌러주세요.'
+        : d.message === 'busy' ? '신청이 저장되지 않았어요. 잠시 후 다시 시도해 주세요.'
         : '신청 중 문제가 발생했어요. 전화로 문의 부탁드려요.');
+    }
+    // 실제로 명단에 저장된 신청만 서버가 saved:true를 돌려준다. 없으면 신청됐다고 보지 않는다(주문의 total과 같은 방식).
+    if(d.saved !== true){
+      return fail('신청이 확인되지 않았어요. 잠시 후 다시 시도하시거나 전화(010-2560-6099)로 문의해 주세요.');
     }
     document.getElementById('notifyForm').hidden = true;
     document.getElementById('notifyDone').hidden = false;
