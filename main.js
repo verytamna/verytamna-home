@@ -36,8 +36,10 @@
         var k=el.dataset.grade;
         el.textContent=c.soldOut[k]?'품절':c.prices[k].toLocaleString('ko-KR')+'원';
       });
-      document.getElementById('shipFee').textContent=c.shippingFee.toLocaleString('ko-KR')+'원';
-      document.getElementById('freeMin').textContent=c.freeShippingMinQty+'kg 이상';
+      var shipFeeEl=document.getElementById('shipFee');
+      if(shipFeeEl)shipFeeEl.textContent=c.shippingFee.toLocaleString('ko-KR')+'원';
+      var freeMinEl=document.getElementById('freeMin');
+      if(freeMinEl)freeMinEl.textContent=c.freeShippingMinQty+'kg 이상';
       if(!c.open){
         var notice=document.getElementById('saleNotice');
         notice.textContent=c.next?c.title+' · '+c.next:c.title;
