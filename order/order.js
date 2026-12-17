@@ -14,6 +14,12 @@ function applyView(name){
   }
   window.scrollTo(0,0);
 }
+// 요소를 화면 가운데로 부드럽게 옮긴다(움직임 줄이기 설정이면 바로).
+function scrollToEl(el){
+  if(!el || !el.scrollIntoView) return;
+  try{ el.scrollIntoView({ behavior: window.__reduce ? 'auto' : 'smooth', block: 'center' }); }
+  catch(e){ el.scrollIntoView(); }
+}
 function safePush(state, url){ try{ history.pushState(state, '', url); }catch(e){} }
 function safeReplace(state, url){ try{ history.replaceState(state, '', url); }catch(e){} }
 
@@ -223,21 +229,33 @@ function withTimeout(promise, ms){
 function gatewayGet(path){
   return withTimeout(fetch(GATEWAY_URL + path, { credentials: 'omit' }).then(r=>r.json()), 15000);
 }
-// 응답을 못 받으면(네트워크·시간 초과) 예외. 받으면 서버의 결과 그대로.
+// 응답을 못 받으면(네트워크·시간 초과) 예외. 받으면 서버의 결과에 HTTP 상태 코드(_status)를 붙여 돌려준다.
+// 본문이 JSON이 아니면(관문·서버 오류 화면 등) 서버가 바쁜 것으로 본다: { result:'error', message:'busy' }.
+// 관문은 앱스 스크립트 응답을 200으로 넘기고, 앱스 스크립트가 제대로 답하지 못했을 때만 502+busy를 준다.
 function gatewayPost(path, body){
   return withTimeout(fetch(GATEWAY_URL + path, {
     method: 'POST',
     credentials: 'omit',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(body)
-  }).then(r=>r.json()), 40000);
+  }).then(r=>r.text().then(t=>{
+    let d = null;
+    try{ d = JSON.parse(t); }catch(e){}
+    if(!d || typeof d !== 'object' || Array.isArray(d)) d = { result: 'error', message: r.status === 429 ? 'limit' : 'busy' };
+    d._status = r.status;
+    return d;
+  })), 40000);
 }
+// 서버가 처리했는지 알 수 없는 '바쁨'(관문이 앱스 스크립트의 답을 못 받음). 앱스 스크립트가 직접 준 busy(200)는 처리 안 된 것이 확실하다.
+function isUnsureBusy(d){ return !!d && d.result !== 'success' && d.message === 'busy' && d._status !== 200; }
 
 // ── 봇 확인 (Cloudflare Turnstile) ──
 // 대부분은 화면에 아무것도 안 뜨고 자동으로 통과한다. 확인이 필요할 때만 상자가 나타난다.
 // 토큰은 한 번만 쓸 수 있어서 보낼 때마다 새로 받는다.
 // 위젯이 안 불러와지거나 실패하면(일부 인앱 브라우저 등) { widgetFailed: true }로 보낸다. 관문이 따로 세어 받는다.
 const tsWidgets = {};
+const tsPending = {};      // 상자별로 지금 기다리고 있는 확인(새 확인을 시작하면 위젯이 초기화되므로 이전 것을 끝낸다)
+let tsLoadFailed = false;  // 봇 확인 스크립트가 한 번 안 불러와졌으면 다음부터는 짧게만 기다린다
 function waitForTurnstile(ms){
   return new Promise(resolve=>{
     const start = Date.now();
@@ -248,11 +266,17 @@ function waitForTurnstile(ms){
     })();
   });
 }
-async function getBotCheck(action, boxId, quiet){
-  if(!(await waitForTurnstile(8000))) return { widgetFailed: true };
+// opts(생략 가능): quiet = 확인 상자가 떠도 화면을 옮기지 않음(미리받기), onInteractive = 상자가 뜰 때 부를 함수.
+// opts는 기다리는 도중에 바꿀 수 있다(미리받기를 제출이 이어받을 때). 상자가 떴으면 opts.interactive = true.
+async function getBotCheck(action, boxId, opts){
+  opts = opts || {};
+  if(!(await waitForTurnstile(tsLoadFailed ? 1500 : 8000))){ tsLoadFailed = true; return { widgetFailed: true }; }
+  tsLoadFailed = false;
   return new Promise(resolve=>{
     let done = false, interactive = false;
-    const finish = v=>{ if(done) return; done = true; clearTimeout(timer); resolve(v); };
+    if(tsPending[boxId]) tsPending[boxId]({ widgetFailed: true });
+    const finish = v=>{ if(done) return; done = true; clearTimeout(timer); if(tsPending[boxId] === finish) delete tsPending[boxId]; resolve(v); };
+    tsPending[boxId] = finish;
     let timer = setTimeout(()=>{ if(!interactive) finish({ widgetFailed: true }); }, 20000);
     const handlers = {
       callback: token=>finish({ token }),
@@ -262,10 +286,11 @@ async function getBotCheck(action, boxId, quiet){
       'before-interactive-callback': ()=>{
         // 손님이 직접 확인해야 하는 경우: 상자를 보여주고 2분까지 기다린다.
         interactive = true;
+        opts.interactive = true;
         clearTimeout(timer);
         timer = setTimeout(()=>finish({ widgetFailed: true }), 120000);
-        const box = document.getElementById(boxId);
-        if(box && !quiet) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if(opts.onInteractive) opts.onInteractive();
+        else if(!opts.quiet) scrollToEl(document.getElementById(boxId));
       }
     };
     try{
@@ -361,6 +386,16 @@ function initSale(){
 document.getElementById('btnRetrySale').addEventListener('click', initSale);
 
 // ── 수확 알림 신청 ──
+// 휴대폰 번호 확인(주문·알림신청 공통, 서버 Code.gs의 intakeMobile과 같은 규칙).
+// 010은 뒤 8자리(010-XXXX-XXXX), 011·016·017·018·019는 뒤 7~8자리. +82로 자동 입력된 번호는 010…으로 본다.
+// 맞으면 숫자만 남긴 번호, 아니면 ''.
+function mobileDigits(s){
+  let d = String(s || '').replace(/\D/g, '');
+  const m = /^820?(1\d{8,9})$/.exec(d);
+  if(m) d = '0' + m[1];
+  return /^(010\d{8}|01[16789]\d{7,8})$/.test(d) ? d : '';
+}
+const PHONE_MSG = '휴대폰 번호를 다시 확인해 주세요. (예: 010-1234-5678)';
 document.getElementById('btnNotify').addEventListener('click', async ()=>{
   const msg = document.getElementById('notifyMsg');
   const name = document.getElementById('notifyName').value.trim();
@@ -368,8 +403,7 @@ document.getElementById('btnNotify').addEventListener('click', async ()=>{
   const fail = t=>{ msg.textContent = t; msg.hidden = false; };
   msg.hidden = true;
   if(!name) return fail('성함을 입력해주세요.');
-  const digits = phone.replace(/\D/g,'').length;
-  if(digits < 9 || digits > 15) return fail('연락처를 하나만 정확히 입력해주세요.');
+  if(!mobileDigits(phone)) return fail(PHONE_MSG);
   if(!document.getElementById('notifyAgree').checked) return fail('개인정보 수집·이용에 동의해주세요.');
   const btn = document.getElementById('btnNotify');
   btn.disabled = true;
@@ -380,6 +414,7 @@ document.getElementById('btnNotify').addEventListener('click', async ()=>{
       return fail(d.message === 'limit' ? '신청이 잠시 몰렸어요. 잠시 후 다시 눌러주세요.'
         : d.message === 'bot' ? '확인이 만료됐어요. 한 번만 더 눌러주세요.'
         : d.message === 'busy' ? '신청이 저장되지 않았어요. 잠시 후 다시 시도해 주세요.'
+        : d.message === 'invalid phone' ? PHONE_MSG
         : '신청 중 문제가 발생했어요. 전화로 문의 부탁드려요.');
     }
     // 실제로 명단에 저장된 신청만 서버가 saved:true를 돌려준다. 없으면 신청됐다고 보지 않는다(주문의 total과 같은 방식).
@@ -428,21 +463,38 @@ function newOrderId(){
 }
 let currentOrderId = newOrderId();
 
-// 주문서를 작성하는 동안 봇 확인을 미리 받아 둔다(제출할 때 기다리지 않게). 토큰은 5분 유효 → 4분 안에만 쓴다.
+// 주문서를 작성하는 동안 봇 확인을 미리 받아 둔다(제출할 때 기다리지 않게). 토큰은 받은 때부터 5분 유효 → 4분 안에만 쓴다.
+// - 미리받기는 화면을 옮기지 않는다(quiet). 확인 상자가 필요해지면 제출할 때 그 상자로 옮기고 안내한다.
+// - 미리받기가 실패하면 다음 입력칸을 누를 때 다시 받는다(3번 연속 실패하면 제출 때만 받음).
+// - 제출 중에는 새로 미리받지 않는다(같은 상자를 초기화해서 기다리던 확인이 끊기지 않게).
 const BOT_TTL = 240000;
-let orderBot = null;
+let orderBot = null, orderSubmitting = false, prefetchFails = 0;
 function prefetchOrderBot(){
-  if(orderBot && Date.now() - orderBot.at < BOT_TTL) return;
-  orderBot = { at: Date.now(), promise: getBotCheck('order', 'tsOrder', true) };
+  if(orderSubmitting || prefetchFails >= 3) return;
+  if(orderBot && (orderBot.pending || Date.now() - orderBot.tokenAt < BOT_TTL)) return;
+  const b = { opts: { quiet: true }, pending: true, tokenAt: 0 };
+  b.promise = getBotCheck('order', 'tsOrder', b.opts).then(r=>{
+    b.pending = false;
+    if(r.token){ b.tokenAt = Date.now(); prefetchFails = 0; }
+    else { prefetchFails++; if(orderBot === b) orderBot = null; }
+    return r;
+  });
+  orderBot = b;
 }
-async function takeOrderBot(){
+// onInteractive: 손님이 확인 상자를 눌러야 할 때 부른다(상자로 화면 이동 + 안내).
+async function takeOrderBot(onInteractive){
   const b = orderBot;
   orderBot = null;
-  if(b && Date.now() - b.at < BOT_TTL){
+  if(b){
+    if(b.pending){
+      b.opts.quiet = false;
+      b.opts.onInteractive = onInteractive;
+      if(b.opts.interactive) onInteractive();   // 미리받기 중 이미 상자가 떠 있음
+    }
     const r = await b.promise;
-    if(r.token && Date.now() - b.at < BOT_TTL) return r;
+    if(r.token && Date.now() - b.tokenAt < BOT_TTL) return r;
   }
-  return getBotCheck('order', 'tsOrder');
+  return getBotCheck('order', 'tsOrder', { onInteractive });
 }
 ['userName', 'userPhone', 'userAddress', 'btnAddrSearch'].forEach(id=>{
   document.getElementById(id).addEventListener('focus', prefetchOrderBot);
@@ -454,11 +506,40 @@ const REJECT_MESSAGES = {
   'closed': '지금은 주문을 받지 않고 있어요. 화면을 새로고침해 주세요.',
   'sold out': '담으신 등급이 방금 품절됐어요. 화면을 새로고침해 주세요.',
   'limit': '주문이 잠시 몰려 접수되지 않았어요. 잠시 후 다시 제출하시거나 전화로 주문해 주세요.',
-  'busy': '주문이 잠시 몰려 접수되지 않았어요. 잠시 후 다시 제출하시거나 전화로 주문해 주세요.'
+  'busy': '주문이 잠시 몰려 접수되지 않았어요. 잠시 후 다시 제출하시거나 전화로 주문해 주세요.',
+  'invalid phone': PHONE_MSG
 };
+const UNSURE_MSG = '접수 확인이 늦어지고 있어요. 다시 제출하셔도 중복 접수되지 않아요. 계속 안 되면 전화(010-2560-6099)로 주문해 주세요.';
 
+// 주문서 안내 문구. 제출 버튼은 화면 아래 고정 바에 있어서, 문구가 화면 밖에 뜨면 손님이 못 본다.
+// → 문구를 문제가 있는 칸 바로 아래로 옮겨 그 자리로 화면을 옮기고, 입력칸이면 커서를 둔다.
+//   칸이 정해지지 않은 문구(서버 답 등)는 원래 자리(제출 안내 아래)에 두고 그 자리로 화면을 옮긴다.
 const statusMsg = document.getElementById('orderStatusMsg');
-function showStatus(t){ statusMsg.textContent = t; statusMsg.classList.remove('hidden'); }
+const SUBMIT_HINT = document.getElementById('submitHint').textContent;
+const statusHome = { parent: statusMsg.parentNode, next: statusMsg.nextSibling };
+let statusField = null;
+function resetStatus(){
+  statusMsg.classList.add('hidden');
+  if(statusMsg.parentNode !== statusHome.parent || statusMsg.nextSibling !== statusHome.next){
+    statusHome.parent.insertBefore(statusMsg, statusHome.next);
+  }
+  if(statusField){ statusField.removeAttribute('aria-invalid'); statusField = null; }
+}
+// after: 문구를 둘 자리(이 요소 바로 다음), focusEl: 커서를 둘 칸(없으면 안 둠)
+function showStatus(t, after, focusEl){
+  resetStatus();
+  statusMsg.textContent = t;
+  if(after && after.parentNode) after.parentNode.insertBefore(statusMsg, after.nextSibling);
+  statusMsg.classList.remove('hidden');
+  if(focusEl){
+    statusField = focusEl;
+    focusEl.setAttribute('aria-invalid', 'true');
+    try{ focusEl.focus({ preventScroll: true }); }catch(e){}
+  }
+  scrollToEl(statusMsg);
+}
+const byId = id=>document.getElementById(id);
+function showFieldStatus(t, id){ const el = byId(id); showStatus(t, el, el); }
 
 document.getElementById('btnCopyAcct').addEventListener('click', ()=>{
   const btn = document.getElementById('btnCopyAcct');
@@ -483,16 +564,20 @@ document.getElementById('btnCopyAcct').addEventListener('click', ()=>{
 
 document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
   document.getElementById('paySlip').classList.add('hidden');
-  statusMsg.classList.add('hidden');
+  resetStatus();
   const order = buildOrderData();
-  if(order.totalQty === 0) return showStatus('상품을 1개 이상 담아주세요.');
-  if(!order.deliveryMethod) return showStatus('수령 방법(방문/택배)을 선택해주세요.');
-  if(!order.name || !order.phone || !order.address) return showStatus('성함, 연락처, 주소를 모두 입력해주세요.');
-  const phoneDigits = order.phone.replace(/\D/g,'').length;
-  if(phoneDigits < 9 || phoneDigits > 15) return showStatus('연락처를 하나만 정확히 입력해주세요.');
-  if(order.name.length > 40) return showStatus('성함은 40자 이내로 입력해주세요.');
-  if(order.address.length > 200) return showStatus('주소는 200자 이내로 입력해주세요.');
-  if(!document.getElementById('agreePrivacy').checked) return showStatus('개인정보 수집·이용에 동의해주세요.');
+  if(order.totalQty === 0) return showStatus('상품을 1개 이상 담아주세요.', byId('productCards'));
+  if(!order.deliveryMethod) return showStatus('수령 방법(방문/택배)을 선택해주세요.', document.querySelector('.delivery-btn').parentNode);
+  if(!order.name) return showFieldStatus('성함을 입력해주세요.', 'userName');
+  if(!order.phone) return showFieldStatus('연락처(휴대폰 번호)를 입력해주세요.', 'userPhone');
+  if(!mobileDigits(order.phone)) return showFieldStatus(PHONE_MSG, 'userPhone');
+  if(!order.address){
+    const road = byId('addrRoad');
+    return showStatus('주소를 입력해주세요. 주소 검색을 눌러 골라 주세요.', byId('userAddress'), road.readOnly ? byId('btnAddrSearch') : road);
+  }
+  if(order.name.length > 40) return showFieldStatus('성함은 40자 이내로 입력해주세요.', 'userName');
+  if(order.address.length > 200) return showStatus('주소는 200자 이내로 입력해주세요.', byId('userAddress'), byId('userAddress'));
+  if(!byId('agreePrivacy').checked) return showStatus('개인정보 수집·이용에 동의해주세요.', byId('agreePrivacy').closest('div'), byId('agreePrivacy'));
 
   const btn = document.getElementById('btnSubmitOrder');
   const label = document.getElementById('btnSubmitLabel');
@@ -500,12 +585,22 @@ document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
   label.textContent = '접수 중...';
 
   const hint = document.getElementById('submitHint');
+  orderSubmitting = true;
   try{
     // 관문(Cloudflare)이 봇 확인 후 구글 시트에 넘기고, 접수 결과를 바로 돌려준다.
     // 판매 상태·품절·가격은 서버가 다시 확인한다. 화면 금액(expectedTotal)과 다르면 서버가 거절하고, 그때만 설정을 새로 읽는다.
     // 접수번호: 응답을 못 받아 다시 제출해도 시트에는 한 번만 들어간다.
+    hint.textContent = SUBMIT_HINT;
     hint.hidden = false;
-    const bot = await takeOrderBot();
+    // 손님이 확인 상자를 눌러야 하면: 상자로 화면을 옮기고, 버튼·안내 문구로 무엇을 기다리는지 알려준다.
+    const bot = await takeOrderBot(()=>{
+      label.textContent = '확인 상자를 눌러 주세요';
+      hint.textContent = '자동 입력 방지 확인이 필요해요. 위 확인 상자를 눌러 주시면 바로 접수돼요.';
+      scrollToEl(byId('tsOrder'));
+      // 상자가 막 나타나는 중이면 높이가 늦게 생기므로 한 번 더 맞춘다.
+      setTimeout(()=>{ if(orderSubmitting) scrollToEl(byId('tsOrder')); }, 600);
+    });
+    hint.textContent = SUBMIT_HINT;
     label.textContent = '접수 중...';
     order.orderId = currentOrderId;
     order.expectedTotal = order.total;
@@ -514,11 +609,14 @@ document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
       res = await gatewayPost('/order', { ...order, ...bot });
     }catch(e){
       label.textContent = '주문서 제출하기';
-      return showStatus('접수 확인이 늦어지고 있어요. 다시 제출하셔도 중복 접수되지 않아요. 계속 안 되면 전화(010-2560-6099)로 주문해 주세요.');
+      return showStatus(UNSURE_MSG);
     }
     if(!res || res.result !== 'success'){
       label.textContent = '주문서 제출하기';
       const reason = res && res.message;
+      // 관문이 앱스 스크립트의 답을 못 받은 경우: 접수됐을 수도 있으니 '안 됐다'고 하지 않고, 같은 접수번호로 다시 내게 한다.
+      if(isUnsureBusy(res)) return showStatus(UNSURE_MSG);
+      if(reason === 'invalid phone') return showFieldStatus(PHONE_MSG, 'userPhone');
       if(reason === 'closed' || reason === 'sold out' || reason === 'price changed'){
         // 판매 설정이 바뀐 경우: 새로 읽어 화면에 반영한다.
         currentOrderId = newOrderId();
@@ -566,8 +664,10 @@ document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
     label.textContent = '주문서 제출하기';
     showStatus('접수 중 문제가 발생했어요. 죄송하지만 전화로 문의 부탁드려요.');
   }finally{
+    orderSubmitting = false;
     btn.disabled = false;
     hint.hidden = true;
+    hint.textContent = SUBMIT_HINT;
   }
 });
 
@@ -622,6 +722,12 @@ document.getElementById('btnLookup').addEventListener('click', async ()=>{
     showLookupStatus('성함과 연락처를 모두 입력해주세요.', false);
     return;
   }
+  // 조회는 휴대폰만 받기 전의 주문(일반전화 등)도 찾을 수 있게 예전 기준(9~15자리)을 그대로 쓴다.
+  const lookupDigits = phone.replace(/\D/g, '').length;
+  if(lookupDigits < 9 || lookupDigits > 15){
+    showLookupStatus('연락처를 다시 확인해 주세요. (예: 010-1234-5678)', false);
+    return;
+  }
 
   const btn = document.getElementById('btnLookup');
   const origLabel = btn.textContent;
@@ -635,12 +741,18 @@ document.getElementById('btnLookup').addEventListener('click', async ()=>{
       showLookupStatus('확인이 만료됐어요. 조회를 한 번만 더 눌러주세요.', false);
     } else if(data.result === 'error' && data.message === 'limit'){
       showLookupStatus('조회가 너무 많아요. 잠시 후 다시 시도해주세요.', false);
+    } else if(data.result === 'error' && data.message === 'busy'){
+      // 관문 502+busy(앱스 스크립트가 답하지 못함) 또는 앱스 스크립트의 busy: 주문이 없는 게 아니라 서버가 바쁜 것
+      showLookupStatus('서버가 잠시 바빠요. 잠시 후 다시 조회해 주세요.', false);
     } else if(data.result === 'success' && data.found && data.orders && data.orders.length){
       lookupStatusMsg.classList.add('hidden');
       resultBox.innerHTML = data.orders.map(renderOrderCard).join('');
       resultBox.classList.remove('hidden');
-    } else {
+    } else if(data.result === 'success'){
+      // 서버가 정상으로 찾아봤는데 없을 때만 '찾을 수 없어요'
       showLookupStatus('일치하는 주문을 찾을 수 없어요. 성함과 연락처를 다시 확인해주세요.', false);
+    } else {
+      showLookupStatus('조회 중 문제가 발생했어요. 잠시 후 다시 시도해주세요.', false);
     }
   }catch(e){
     showLookupStatus('조회 중 문제가 발생했어요. 잠시 후 다시 시도해주세요.', false);

@@ -106,6 +106,9 @@ button,a,label,input,select,textarea{touch-action:manipulation;}
   box-shadow:0 10px 26px -8px rgba(232,169,75,.55);transition:filter .2s ease,transform .2s ease;}
 .amber-btn:hover{filter:brightness(1.05);}
 .amber-btn:disabled{opacity:.6;}
+/* 안내 문구·봇 확인 상자로 화면을 옮길 때 하단 고정 바에 가리지 않게 */
+#orderStatusMsg,#tsOrder,#submitHint{scroll-margin-top:16px;scroll-margin-bottom:130px;}
+.field[aria-invalid="true"]{border-color:#dc2626;}
 #doneModal{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,24,40,.55)}
 #doneModal[hidden]{display:none}
 #doneModal .done-card{background:#fff;border-radius:20px;max-width:360px;width:100%;padding:28px 22px 22px;text-align:center;box-shadow:0 24px 60px -20px rgba(20,24,40,.5);animation:donePop .35s ease-out}
@@ -524,6 +527,6 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 </div>
 
 <script src="vendor/motion-13.2.0.js"></script>
-<script src="order.js?v=20261215"></script>
+<script src="order.js?v=20261215b"></script>
 </body>
 </html>
