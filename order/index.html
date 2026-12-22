@@ -86,6 +86,10 @@ body{font-family:'Noto Sans KR',sans-serif;background:var(--mist);color:#211E33;
 .product-card.sold-out .js-price{color:#64748b;}
 .product-card.sold-out .js-price + span{display:none;}
 .product-card.sold-out .step-btn{cursor:not-allowed;}
+.berry-thumb{width:44px;height:44px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.berry-thumb img{display:block;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(35,31,61,.18));}
+.grade-name{display:inline-block;min-width:2.2em;}
+@media(min-width:640px){.berry-thumb{justify-content:flex-start;}}
 
 /* 입력 */
 .field{width:100%;padding:14px 16px;border-radius:14px;border:1px solid rgba(91,75,138,.22);background:#fff;font-size:16px;}
@@ -238,10 +242,10 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 
         <div data-key="왕특" class="product-card rounded-2xl p-3 sm:p-5">
           <div class="flex sm:block items-center gap-3">
-            <div class="rounded-full bg-[var(--mid)] shrink-0" style="width:34px;height:34px"></div>
+            <div class="berry-thumb"><img src="berry-wang.png" alt="" width="42" height="42" style="width:42px;height:42px"></div>
             <div class="flex-1 sm:mt-2 leading-tight">
               <div class="sm:hidden flex items-baseline flex-wrap gap-x-1.5">
-                <span class="font-bold text-base text-[var(--deep)]">왕특</span>
+                <span class="grade-name font-bold text-base text-[var(--deep)]">왕특</span>
                 <span class="text-xs text-slate-500">18mm 이상</span>
                 <span class="font-black text-sm text-[var(--mid)]"><span class="js-price" data-grade="왕특">39,000원</span><span class="text-[9px] font-normal text-slate-500">/kg</span></span>
               </div>
@@ -260,10 +264,10 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 
         <div data-key="특대" class="product-card rounded-2xl p-3 sm:p-5">
           <div class="flex sm:block items-center gap-3">
-            <div class="rounded-full bg-[var(--mid)] shrink-0" style="width:26px;height:26px"></div>
+            <div class="berry-thumb"><img src="berry-teuk.png" alt="" width="35" height="35" style="width:35px;height:35px"></div>
             <div class="flex-1 sm:mt-2 leading-tight">
               <div class="sm:hidden flex items-baseline flex-wrap gap-x-1.5">
-                <span class="font-bold text-base text-[var(--deep)]">특대</span>
+                <span class="grade-name font-bold text-base text-[var(--deep)]">특대</span>
                 <span class="text-xs text-slate-500">16mm~18mm</span>
                 <span class="font-black text-sm text-[var(--mid)]"><span class="js-price" data-grade="특대">35,000원</span><span class="text-[9px] font-normal text-slate-500">/kg</span></span>
               </div>
@@ -282,10 +286,10 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 
         <div data-key="대" class="product-card rounded-2xl p-3 sm:p-5">
           <div class="flex sm:block items-center gap-3">
-            <div class="rounded-full bg-[var(--mid)] shrink-0" style="width:18px;height:18px"></div>
+            <div class="berry-thumb"><img src="berry-dae.png" alt="" width="28" height="28" style="width:28px;height:28px"></div>
             <div class="flex-1 sm:mt-2 leading-tight">
               <div class="sm:hidden flex items-baseline flex-wrap gap-x-1.5">
-                <span class="font-bold text-base text-[var(--deep)]">대</span>
+                <span class="grade-name font-bold text-base text-[var(--deep)]">대</span>
                 <span class="text-xs text-slate-500">14mm~16mm</span>
                 <span class="font-black text-sm text-[var(--mid)]"><span class="js-price" data-grade="대">29,000원</span><span class="text-[9px] font-normal text-slate-500">/kg</span></span>
               </div>
