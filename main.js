@@ -28,9 +28,9 @@
     document.querySelectorAll('.rv').forEach(function(el){el.classList.add('in')});
   }
 
-  // 가격·판매 상태는 구글 시트 "설정" 탭에서 읽어 온다. 못 읽으면 HTML에 적힌 값을 그대로 둔다.
+  // 가격·판매 상태는 구글 시트 "설정" 탭의 값을 주문 관문에서 받아 온다. 못 읽으면 HTML에 적힌 값을 그대로 둔다.
   if(document.querySelector('[data-grade]')){
-    window.__saleConfig=function(c){
+    var showConfig=function(c){
       if(!c||!c.ok)return;
       document.querySelectorAll('[data-grade]').forEach(function(el){
         var k=el.dataset.grade;
@@ -48,12 +48,8 @@
         document.getElementById('orderCtaLabel').textContent='판매 안내 · 수확 알림 신청';
       }
     };
-    var url='https://script.google.com/macros/s/AKfycbzp5qsgoKn3804tUj1UseibUvTq7EC--GxkRj1P5iojoOHgHJjsn8tJh6J9JpUlNQo/exec?action=config&_='+Date.now();
-    fetch(url,{credentials:'omit'}).then(function(r){return r.json()}).then(window.__saleConfig).catch(function(){
-      var s=document.createElement('script');
-      s.src=url+'&callback=__saleConfig';
-      document.head.appendChild(s);
-    });
+    fetch('https://verytamna-order.verytamna-order.workers.dev/config',{credentials:'omit'})
+      .then(function(r){return r.json()}).then(showConfig).catch(function(){});
   }
 
 })();

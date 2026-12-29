@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src https://verytamna-order.verytamna-order.workers.dev https://script.google.com https://script.googleusercontent.com; frame-src https://challenges.cloudflare.com https://verytamna-order.verytamna-order.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src https://verytamna-order.verytamna-order.workers.dev; frame-src https://challenges.cloudflare.com https://verytamna-order.verytamna-order.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>블루베리 주문하기 | 베리탐나 농원</title>
 <meta name="description" content="경상북도 경주시 안강읍, GAP 인증(제1028104호) 베리탐나농원의 블루베리를 산지에서 바로 보내드립니다. 온라인 주문·계좌이체·택배 안내.">
@@ -115,7 +115,7 @@ button,a,label,input,select,textarea{touch-action:manipulation;}
 .field[aria-invalid="true"]{border-color:#dc2626;}
 #doneModal{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,24,40,.55)}
 #doneModal[hidden]{display:none}
-#doneModal .done-card{background:#fff;border-radius:20px;max-width:360px;width:100%;padding:28px 22px 22px;text-align:center;box-shadow:0 24px 60px -20px rgba(20,24,40,.5);animation:donePop .35s ease-out}
+#doneModal .done-card{background:#fff;border-radius:20px;max-width:360px;width:100%;max-height:100%;overflow-y:auto;padding:28px 22px 22px;text-align:center;box-shadow:0 24px 60px -20px rgba(20,24,40,.5);animation:donePop .35s ease-out}
 #doneModal .done-check{width:76px;height:76px;border-radius:50%;background:#E3F4E8;color:#2F855A;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:38px;animation:doneCheck .5s .1s ease-out both}
 @keyframes donePop{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes doneCheck{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1)}}
@@ -269,11 +269,11 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
               <div class="sm:hidden flex items-baseline flex-wrap gap-x-1.5">
                 <span class="grade-name font-bold text-base text-[var(--deep)]">특대</span>
                 <span class="text-xs text-slate-500">16mm~18mm</span>
-                <span class="font-black text-sm text-[var(--mid)]"><span class="js-price" data-grade="특대">35,000원</span><span class="text-[9px] font-normal text-slate-500">/kg</span></span>
+                <span class="font-black text-sm text-[var(--mid)]"><span class="js-price" data-grade="특대">34,000원</span><span class="text-[9px] font-normal text-slate-500">/kg</span></span>
               </div>
               <div class="hidden sm:block">
                 <div class="font-bold text-base text-[var(--deep)]">특대 <span class="font-normal text-xs text-slate-500">16mm~18mm</span></div>
-                <div class="text-sm font-black text-[var(--mid)] mt-0.5"><span class="js-price" data-grade="특대">35,000원</span><span class="text-[10px] font-normal text-slate-500">/kg</span></div>
+                <div class="text-sm font-black text-[var(--mid)] mt-0.5"><span class="js-price" data-grade="특대">34,000원</span><span class="text-[10px] font-normal text-slate-500">/kg</span></div>
               </div>
             </div>
           </div>
@@ -346,8 +346,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
           <label class="label" for="userPhone">연락처</label>
           <input id="userPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="010-0000-0000" class="field">
         </div>
-        <div>
-          <label class="label" for="addrRoad">배송(또는 방문) 주소</label>
+        <div id="addrBlock">
+          <label class="label" for="addrRoad">배송 주소</label>
           <div class="flex gap-2 mb-2">
             <input id="addrZip" type="text" readonly tabindex="-1" placeholder="우편번호" aria-label="우편번호" class="field w-28 shrink-0 bg-slate-50">
             <button type="button" id="btnAddrSearch" class="flex-1 rounded-xl font-bold bg-[var(--deep)] text-white hover:brightness-110 transition"><svg class="ic text-xs mr-1" viewBox="0 0 512 512" aria-hidden="true"><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352a144 144 0 1 0 0-288 144 144 0 1 0 0 288z"/></svg>주소 검색</button>
@@ -376,7 +376,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
         <details>
           <summary class="cursor-pointer font-semibold select-none">개인정보 수집·이용 안내 <span class="text-[#B7791F]">(필수)</span></summary>
           <div class="mt-2 space-y-1">
-            <p>· <b>수집 항목</b> : 성함, 연락처, 배송(수령) 주소</p>
+            <p>· <b>수집 항목</b> : 성함, 연락처, 배송 주소(택배 주문만)</p>
             <p>· <b>이용 목적</b> : 주문 확인 및 상품 배송, 배송 관련 안내</p>
             <p>· <b>보유·이용 기간</b> : 주소·요청사항은 주문 후 1년, 성함·연락처·주문내역(송장번호 포함)은 주문 확인·교환·환불 등 분쟁 대응을 위해 5년 보관 후 지체 없이 파기 (이후에는 개인을 알아볼 수 없는 판매 통계(날짜·상품·수량·금액)만 남김)</p>
             <p>· <b>처리 위탁</b> : 택배 배송을 위해 우체국(우정사업본부)에 성함·연락처·주소를 제공합니다.</p>
@@ -410,6 +410,11 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
           <svg class="ic text-[var(--leaf)] mt-0.5 shrink-0" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zM369 209L241 337c-9.4 9.4-24.6 9.4-33.9 0l-64-64c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l47 47L335 175c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9z"/></svg>
           <span class="break-keep">주문이 접수됐어요.<br>아래 계좌로 <span class="text-[#B7791F]">입금</span>해 주세요.</span>
         </div>
+        <div id="payChanged" hidden class="mb-3 rounded-xl bg-[var(--mist)] p-3.5 text-sm text-left leading-relaxed space-y-1">
+          <p id="payChangedMsg" class="font-bold text-red-600 break-keep"></p>
+          <p>접수된 상품 : <b id="paySavedItems"></b></p>
+          <p>수령 방법 : <b id="paySavedMethod"></b></p>
+        </div>
         <div class="space-y-3 text-sm">
           <div class="flex items-baseline justify-between border-b border-[var(--mid)]/10 pb-2.5">
             <span class="text-slate-600">입금 금액</span>
@@ -438,6 +443,11 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
         <div class="done-check"><svg class="ic" viewBox="0 0 448 512" aria-hidden="true"><path d="M438.6 105.4c12.5 12.5 12.5 32.8 0 45.3l-256 256c-12.5 12.5-32.8 12.5-45.3 0l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0L160 338.7 393.4 105.4c12.5-12.5 32.8-12.5 45.3 0z"/></svg></div>
         <div id="doneTitle" class="font-display text-3xl text-[var(--deep)]">주문이 접수됐어요!</div>
         <p class="text-sm text-slate-500 mt-1">아래 계좌로 입금해 주시면 준비를 시작해요.</p>
+        <div id="doneChanged" hidden class="mt-3 rounded-xl bg-[var(--mist)] p-3.5 text-sm text-left leading-relaxed space-y-1">
+          <p id="doneChangedMsg" class="font-bold text-red-600 break-keep"></p>
+          <p>접수된 상품 : <b id="doneSavedItems"></b></p>
+          <p>수령 방법 : <b id="doneSavedMethod"></b></p>
+        </div>
         <div class="text-xs text-slate-500 mt-5">입금 금액</div>
         <div id="doneAmount" class="font-black text-3xl text-[var(--deep)] mt-0.5">0원</div>
         <div class="mt-4 flex items-center justify-between gap-2 bg-[var(--mist)] rounded-xl px-3.5 py-3 text-left">
@@ -531,6 +541,6 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 </div>
 
 <script src="vendor/motion-13.2.0.js"></script>
-<script src="order.js?v=20261215b"></script>
+<script src="order.js?v=20261223a"></script>
 </body>
 </html>

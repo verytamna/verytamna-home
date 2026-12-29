@@ -51,7 +51,7 @@ window.addEventListener('popstate', function(e){
 
 // ── 장바구니 / 진행 단계 ──
 // 가격·택배비의 원본은 구글 시트 "설정" 탭이고, applySaleConfig()가 덮어쓴다.
-const priceMap = { 왕특: 39000, 특대: 35000, 대: 29000 };
+const priceMap = { 왕특: 39000, 특대: 34000, 대: 29000 };
 const soldOutMap = { 왕특: false, 특대: false, 대: false };
 const cartQty = { 왕특: 0, 특대: 0, 대: 0 };
 let deliveryMethod = null;
@@ -59,7 +59,7 @@ let shippingFeeAmount = 5000, freeShippingMinQty = 4;
 
 function getItems(){ return Object.keys(cartQty).filter(k=>cartQty[k]>0).map(k=>({name:k, qty:cartQty[k], subtotal:priceMap[k]*cartQty[k]})); }
 function getTotalQty(){ return Object.values(cartQty).reduce((a,b)=>a+b,0); }
-function getShippingFee(){ return deliveryMethod !== '택배' ? 0 : (getTotalQty() >= freeShippingMinQty ? 0 : shippingFeeAmount); }
+function getShippingFee(){ return deliveryMethod !== '택배' || getTotalQty() === 0 ? 0 : (getTotalQty() >= freeShippingMinQty ? 0 : shippingFeeAmount); }
 
 document.querySelectorAll('#productCards .product-card').forEach(card=>{
   const key = card.dataset.key, valEl = card.querySelector('.qtyVal');
@@ -141,7 +141,7 @@ function setStep(n, state){
 }
 function updateSteps(){
   const s1 = getTotalQty() > 0, s2 = deliveryMethod !== null;
-  const s3 = document.getElementById('userName').value.trim() && document.getElementById('userPhone').value.trim() && document.getElementById('addrRoad').value.trim();
+  const s3 = document.getElementById('userName').value.trim() && document.getElementById('userPhone').value.trim() && (deliveryMethod === '방문' || document.getElementById('addrRoad').value.trim());
   const done = [s1, s2, !!s3];
   let activeSet = false;
   done.forEach((d,i)=>{
@@ -168,6 +168,9 @@ function update(){
   const shipping = getShippingFee();
   document.querySelectorAll('#productCards .product-card').forEach(c=>c.classList.toggle('on', cartQty[c.dataset.key] > 0));
   document.querySelectorAll('.delivery-btn').forEach(b=>b.classList.toggle('on', b.dataset.method === deliveryMethod));
+  // 방문 수령은 주소를 받지 않는다. 적어 둔 값은 남겨 두어 택배로 다시 바꾸면 그대로 보인다.
+  if(deliveryMethod === '방문') closeAddrPanel();
+  document.getElementById('addrBlock').hidden = deliveryMethod === '방문';
   const cartList = document.getElementById('cartList'), cartEmpty = document.getElementById('cartEmpty');
   if(!items.length){ cartEmpty.classList.remove('hidden'); cartList.classList.add('hidden'); cartList.innerHTML = ''; }
   else {
@@ -178,6 +181,7 @@ function update(){
   const ship = document.getElementById('shippingFeeLine');
   if(deliveryMethod === null) ship.textContent = '수령 방법을 선택해주세요';
   else if(deliveryMethod === '방문') ship.textContent = '없음 (방문 수령)';
+  else if(!items.length) ship.textContent = '상품을 담으면 계산돼요';
   else if(shipping === 0) ship.textContent = '무료 (' + freeShippingMinQty + 'kg 이상)';
   else ship.textContent = shipping.toLocaleString() + '원';
   animateNumber(document.getElementById('totalPrice'), subtotal + shipping);
@@ -187,36 +191,12 @@ function update(){
 // 주문·알림 신청·조회는 Cloudflare 관문(봇 확인 · 접속별 한도)을 거쳐 구글 시트로 간다.
 const GATEWAY_URL = 'https://verytamna-order.verytamna-order.workers.dev';
 const TURNSTILE_SITEKEY = '0x4AAAAAAF8yb99Gz7yO3sET';
-// ⚠️ 아래 SCRIPT_URL은 구글 앱스 스크립트 배포 URL입니다. 관문이 안 될 때 판매 설정을 읽는 데만 쓴다.
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzp5qsgoKn3804tUj1UseibUvTq7EC--GxkRj1P5iojoOHgHJjsn8tJh6J9JpUlNQo/exec';
 const PAGE_LOADED_AT = Date.now();
-
-// ── 서버(Apps Script) 읽기 요청 (관문이 안 될 때 판매 설정을 읽는 대체 경로) ──
-// fetch(쿠키 없이)만 쓴다. script.google.com → script.googleusercontent.com으로 넘어가므로 CSP connect-src에 둘 다 있다.
-// 예전의 <script> 태그(JSONP) 방식은 없앴다: script-src에 script.google.com을 허용하면 누구의 Apps Script든 실행될 수 있어서.
-function callServer(params, isValid){
-  const query = Object.keys(params).map(k=>encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
-  return callServerByFetch(query, isValid).catch(e=>{ throw new Error('f:' + ((e && e.message) || e)); });
-}
-function callServerByFetch(query, isValid){
-  return new Promise((resolve, reject)=>{
-    const timer = setTimeout(()=>reject(new Error('timeout')), 20000);
-    fetch(SCRIPT_URL + '?' + query + '&_=' + Date.now(), { credentials: 'omit' })
-      .then(r=>r.json())
-      .then(d=>{
-        clearTimeout(timer);
-        if(d && isValid(d)) resolve(d);
-        else reject(new Error('bad data'));
-      })
-      .catch(e=>{ clearTimeout(timer); reject(e); });
-  });
-}
 
 // ── 판매 설정 (구글 시트 "설정" 탭) ──
 function loadSaleConfig(fresh){
   return gatewayGet('/config' + (fresh ? '?fresh=1' : ''))
-    .then(d=>{ if(d && typeof d.ok === 'boolean') return d; throw new Error('bad data'); })
-    .catch(()=>callServer({ action: 'config' }, d => typeof d.ok === 'boolean'));
+    .then(d=>{ if(d && typeof d.ok === 'boolean') return d; throw new Error('bad data'); });
 }
 
 // ── Cloudflare 관문 호출 ──
@@ -354,12 +334,32 @@ function applySaleConfig(c){
     const k = card.dataset.key;
     card.classList.toggle('sold-out', soldOutMap[k]);
     card.querySelector('.qtyVal').textContent = cartQty[k];
-    card.querySelector('.qtyMinus').disabled = soldOutMap[k];
-    card.querySelector('.qtyPlus').disabled = soldOutMap[k];
   });
+  syncQtyButtons();
   document.getElementById('shipNote').textContent = shippingFeeAmount.toLocaleString() + '원 (' + freeShippingMinQty + 'kg↑ 무료)';
   update();
   return removed;
+}
+
+// ── 접수 중 잠금 ──
+// 제출을 누른 순간의 내용이 접수되므로, 그 뒤에 바꾼 것이 조용히 빠지지 않게 접수가 끝날 때까지 입력칸을 잠근다.
+// 봇 확인 상자(tsOrder)는 손님이 눌러야 하므로 잠그지 않는다.
+let formLocked = false;
+const LOCK_IDS = ['userName', 'userPhone', 'addrRoad', 'userAddress', 'userMemo', 'btnAddrSearch', 'btnAddrManual', 'agreePrivacy', 'agreeMarketing'];
+function setFormLocked(locked){
+  formLocked = locked;
+  if(locked) closeAddrPanel();   // 열려 있던 주소 검색이 나중에 주소를 바꾸지 못하게
+  LOCK_IDS.forEach(id=>{ document.getElementById(id).disabled = locked; });
+  document.querySelectorAll('.delivery-btn').forEach(b=>{ b.disabled = locked; });
+  syncQtyButtons();
+}
+// 품절 등급의 수량 단추는 잠금이 풀려도 계속 잠겨 있다.
+function syncQtyButtons(){
+  document.querySelectorAll('#productCards .product-card').forEach(card=>{
+    const off = formLocked || soldOutMap[card.dataset.key];
+    card.querySelector('.qtyMinus').disabled = off;
+    card.querySelector('.qtyPlus').disabled = off;
+  });
 }
 
 function showClosed(c){
@@ -446,7 +446,7 @@ function buildOrderData(){
     total: subtotal + shipping,
     name: document.getElementById('userName').value.trim(),
     phone: document.getElementById('userPhone').value.trim(),
-    address: composeAddress(),
+    address: deliveryMethod === '방문' ? '' : composeAddress(),
     memo: document.getElementById('userMemo').value.trim().slice(0, 300),
     marketing: document.getElementById('agreeMarketing').checked,
     orderId: currentOrderId,
@@ -562,6 +562,19 @@ document.getElementById('btnCopyAcct').addEventListener('click', ()=>{
   }
 });
 
+// 응답을 못 받아 다시 낸 주문이 처음 내용으로 이미 접수돼 있으면, 서버가 바뀐 항목 이름(changed)을 알려 준다.
+// 완료 창과 입금 안내에 저장된 상품·수령 방법과 함께 보여 준다. 바뀐 것이 없으면 숨긴다.
+const CHANGED_LABELS = ['상품', '수령 방법', '성함', '연락처', '주소', '요청사항'];
+function showSavedOrder(res){
+  const changed = Array.isArray(res.changed) ? CHANGED_LABELS.filter(x=>res.changed.includes(x)) : [];
+  ['done', 'pay'].forEach(p=>{
+    byId(p + 'Changed').hidden = !changed.length;
+    byId(p + 'ChangedMsg').textContent = '먼저 제출하신 내용으로 접수됐어요. 바꾸신 내용(' + changed.join(', ') + ')은 반영되지 않았어요. 입금하시기 전에 010-2560-6099로 연락해 주세요.';
+    byId(p + 'SavedItems').textContent = res.items || '';
+    byId(p + 'SavedMethod').textContent = res.deliveryMethod || '';
+  });
+}
+
 document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
   document.getElementById('paySlip').classList.add('hidden');
   resetStatus();
@@ -571,7 +584,7 @@ document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
   if(!order.name) return showFieldStatus('성함을 입력해주세요.', 'userName');
   if(!order.phone) return showFieldStatus('연락처(휴대폰 번호)를 입력해주세요.', 'userPhone');
   if(!mobileDigits(order.phone)) return showFieldStatus(PHONE_MSG, 'userPhone');
-  if(!order.address){
+  if(order.deliveryMethod === '택배' && !order.address){
     const road = byId('addrRoad');
     return showStatus('주소를 입력해주세요. 주소 검색을 눌러 골라 주세요.', byId('userAddress'), road.readOnly ? byId('btnAddrSearch') : road);
   }
@@ -587,6 +600,7 @@ document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
   const hint = document.getElementById('submitHint');
   orderSubmitting = true;
   try{
+    setFormLocked(true);
     // 관문(Cloudflare)이 봇 확인 후 구글 시트에 넘기고, 접수 결과를 바로 돌려준다.
     // 판매 상태·품절·가격은 서버가 다시 확인한다. 화면 금액(expectedTotal)과 다르면 서버가 거절하고, 그때만 설정을 새로 읽는다.
     // 접수번호: 응답을 못 받아 다시 제출해도 시트에는 한 번만 들어간다.
@@ -616,7 +630,10 @@ document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
       const reason = res && res.message;
       // 관문이 앱스 스크립트의 답을 못 받은 경우: 접수됐을 수도 있으니 '안 됐다'고 하지 않고, 같은 접수번호로 다시 내게 한다.
       if(isUnsureBusy(res)) return showStatus(UNSURE_MSG);
-      if(reason === 'invalid phone') return showFieldStatus(PHONE_MSG, 'userPhone');
+      if(reason === 'invalid phone'){
+        setFormLocked(false);   // 잠긴 칸에는 커서를 둘 수 없다
+        return showFieldStatus(PHONE_MSG, 'userPhone');
+      }
       if(reason === 'closed' || reason === 'sold out' || reason === 'price changed'){
         // 판매 설정이 바뀐 경우: 새로 읽어 화면에 반영한다.
         currentOrderId = newOrderId();
@@ -630,8 +647,9 @@ document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
         }catch(e){}
         return showStatus(REJECT_MESSAGES[reason]);
       }
-      // 거절이 확정됐으면 다음 제출은 새 접수번호로 한다. (서버가 바빴을 때만 같은 번호 유지)
-      if(reason && reason !== 'busy') currentOrderId = newOrderId();
+      // 거절이 확정됐으면 다음 제출은 새 접수번호로 한다.
+      // busy·bot·limit은 같은 번호를 유지한다: 앞서 응답을 못 받은 주문이 이미 접수돼 있으면 두 번 들어가지 않게.
+      if(reason && !['busy', 'bot', 'limit'].includes(reason)) currentOrderId = newOrderId();
       return showStatus(REJECT_MESSAGES[reason] ||
         '입력하신 내용으로는 접수되지 않았어요. 성함·연락처·주소를 확인해 주세요. 계속 안 되면 전화(010-2560-6099)로 주문해 주세요.');
     }
@@ -649,6 +667,7 @@ document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
     document.getElementById('payAmount').textContent = payText;
     document.getElementById('paySlip').classList.remove('hidden');
     document.getElementById('doneAmount').textContent = payText;
+    showSavedOrder(res);
     document.getElementById('doneModal').hidden = false;
     document.getElementById('btnDoneClose').focus();
     ['userName','userPhone','userAddress','userMemo','addrZip','addrRoad'].forEach(id=>{ document.getElementById(id).value=''; });
@@ -664,6 +683,7 @@ document.getElementById('btnSubmitOrder').addEventListener('click', async ()=>{
     label.textContent = '주문서 제출하기';
     showStatus('접수 중 문제가 발생했어요. 죄송하지만 전화로 문의 부탁드려요.');
   }finally{
+    setFormLocked(false);
     orderSubmitting = false;
     btn.disabled = false;
     hint.hidden = true;
